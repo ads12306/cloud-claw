@@ -2,8 +2,8 @@
 
 ## Scope
 
-This runbook defines staging operational usage after Phase 4 validation and keeps production in controlled placeholder mode.
-It does not authorize direct manual production server changes.
+This runbook defines staging operations and production gated release operations after Phase 5.
+It does not authorize direct manual production server changes outside approved workflow gates.
 
 ## CI Workflow Triggers
 
@@ -15,7 +15,7 @@ It does not authorize direct manual production server changes.
   - Purpose: local demo checks + real staging remote deploy when required secrets are present.
 - `deploy-prod.yml`
   - Trigger: `workflow_dispatch` only
-  - Purpose: controlled production entrypoint placeholder.
+  - Purpose: controlled production entrypoint with approval gate.
 
 ## Staging Real Integration Prerequisites
 
@@ -166,13 +166,55 @@ Exit codes:
 4. Validate `STAGING_APP_DIR` permissions.
 5. Validate host key and `known_hosts` consistency.
 
+## Production Release Flow (Step-by-Step)
+
+1. Trigger `Deploy Production` via `workflow_dispatch`.
+2. Select `operation`:
+   - `plan`: preview only, no changes applied.
+   - `apply`: release target image to production.
+   - `rollback`: revert to known-good image.
+3. GitHub `production` environment gate must be approved by required reviewers.
+4. Workflow preflight validates scripts and compose.
+5. For `apply` and `rollback`, workflow verifies required production secrets.
+6. Workflow syncs repository and env file to production host through SSH.
+7. Workflow executes:
+   - `scripts/deploy-prod.sh --apply` for apply
+   - `scripts/rollback.sh --apply` for rollback
+8. Verify health and service behavior.
+
+## Production Pre-Release Checklist
+
+- Required reviewers are configured for environment `production`.
+- Required production secrets are present and non-empty.
+- Target image tag is verified and traceable.
+- Staging validation for the same change set is complete.
+- Rollback target image is known and available.
+
+## Production Post-Release Verification
+
+1. Confirm workflow completed all gated steps.
+2. Confirm health endpoint returns success.
+3. Confirm key business smoke paths are healthy.
+4. Confirm container status and recent logs on production host.
+5. Record release metadata for rollback traceability.
+
+## Emergency Rollback Steps
+
+1. Trigger `Deploy Production` with `operation=rollback`.
+2. Provide explicit `rollback_image`.
+3. Approve production environment gate.
+4. Confirm rollback job completed and healthcheck is healthy.
+5. Verify incident scope is mitigated and open follow-up analysis.
+
 ## Production Entrypoint Status
 
-- `deploy-prod.yml` and `scripts/deploy-prod.sh` remain controlled placeholders.
-- Real production deployment is not enabled in current phase.
+- Production is ready but gated.
+- Apply/rollback require manual dispatch + environment approval + required secrets.
+- Automatic production release scheduling is not enabled.
+- Detailed release checklist: `docs/PRODUCTION_RELEASE_CHECKLIST.md`.
 
 ## Known Limitations
 
 - Current app service is still a minimal runtime skeleton.
 - Rollback remains baseline and depends on release metadata.
-- Full production release hardening is intentionally deferred.
+- Full automated release management is not yet implemented.

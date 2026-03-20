@@ -33,7 +33,7 @@ It is designed as a reusable checklist, not a one-time migration note.
 - CI still validates shell syntax and compose config.
 - Local staging demo path is still runnable.
 - Staging deploy script parameter compatibility is preserved.
-- Production workflow remains placeholder-only.
+- Production workflow remains gated and manual-dispatch only.
 
 ## Acceptance Pass Criteria
 
@@ -45,6 +45,6 @@ All items below must be true to mark a staging cycle as passed:
 
 ## Known Non-Goals In This Phase
 
-- No real production deployment integration.
-- No production secret wiring for real release execution.
-- No full production release hardening in this phase.
+- No automatic production release scheduling.
+- No bypass of production approval gate.
+- No advanced release orchestration (for example canary automation) in this phase.

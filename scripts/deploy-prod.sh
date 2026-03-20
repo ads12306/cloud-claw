@@ -20,6 +20,10 @@ log() {
   printf '[deploy-prod] %s\n' "$*"
 }
 
+warn() {
+  printf '[deploy-prod] WARN: %s\n' "$*"
+}
+
 usage() {
   cat <<'EOF'
 Usage: scripts/deploy-prod.sh [options]
@@ -126,15 +130,38 @@ if [[ -n "$PROD_IMAGE_OVERRIDE" ]]; then
 fi
 
 log "Running in mode: $RUN_MODE"
+log "Compose file: $COMPOSE_FILE"
+log "Env file: $ENV_FILE"
+log "Project name: $PROJECT_NAME"
+if [[ -n "$PROD_IMAGE_OVERRIDE" ]]; then
+  log "Target image override: $PROD_IMAGE_OVERRIDE"
+else
+  warn "No target image override provided. Existing compose/image settings will be used."
+fi
+
 log "Validating compose configuration..."
-"${compose_cmd[@]}" config >/dev/null
+if ! "${compose_cmd[@]}" config >/dev/null; then
+  log "ERROR: compose validation failed."
+  log "Possible causes: docker unavailable, invalid compose file, invalid env values."
+  exit 1
+fi
 
 if [[ "$ALLOW_APPLY" != true ]]; then
+  log "Planned actions:"
+  log "- validate production compose config"
+  log "- do not change running containers"
+  if [[ -n "$PROD_IMAGE_OVERRIDE" ]]; then
+    log "- on approved apply: deploy image '$PROD_IMAGE_OVERRIDE'"
+  else
+    log "- on approved apply: deploy according to current compose image settings"
+  fi
   log "PLAN ONLY: no deployment actions executed."
   log "Use --apply only in approved CI/CD production workflows."
   exit 0
 fi
 
+warn "APPLY MODE ENABLED: this will change running production containers."
+log "Applying production deployment command: docker compose up -d"
 log "Applying production deployment (controlled entrypoint)..."
 "${compose_cmd[@]}" up -d
 

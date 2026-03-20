@@ -13,11 +13,11 @@ on:
           - apply
           - rollback
       target_image:
-        description: "Target image for apply (example: registry/org/app:tag)"
+        description: "Target image for apply (required when operation=apply)"
         required: false
         type: string
       rollback_image:
-        description: "Rollback image for rollback operation"
+        description: "Rollback image for rollback (required when operation=rollback)"
         required: false
         type: string
 
@@ -49,7 +49,8 @@ jobs:
     name: Production Controlled Entry
     runs-on: ubuntu-latest
     needs: preflight
-    # Configure required reviewers on the "production" environment in repository settings.
+    # Manual approval is enforced by configuring required reviewers
+    # in repository settings for environment "production".
     environment: production
     concurrency:
       group: deploy-production
@@ -62,46 +63,133 @@ jobs:
       - name: Prepare Env
         run: cp .env.example .env
 
-      - name: Plan Mode (Default Safe Path)
+      - name: Plan Production Operation
         if: ${{ inputs.operation == 'plan' }}
         run: |
+          echo "PLAN ONLY: no production changes will be applied."
           bash scripts/deploy-prod.sh \
             --plan \
             --compose-file docker-compose.prod.yml \
             --env-file .env \
-            --project-name cloud-claw-prod-ci
+            --project-name cloud-claw-prod
 
-      - name: Apply Request Without Secrets (Safe Fallback)
-        if: ${{ inputs.operation == 'apply' && (secrets.PROD_DEPLOY_HOST == '' || secrets.PROD_DEPLOY_USER == '' || secrets.PROD_DEPLOY_SSH_KEY == '') }}
+      - name: Validate Required Production Inputs
+        if: ${{ inputs.operation == 'apply' || inputs.operation == 'rollback' }}
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
+          PROD_APP_DIR: ${{ secrets.PROD_APP_DIR }}
+          PROD_ENV_FILE: ${{ secrets.PROD_ENV_FILE }}
+          PROD_SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
         run: |
-          echo "Apply requested, but required production deploy secrets are missing."
-          echo "Running plan mode only."
-          bash scripts/deploy-prod.sh --plan --compose-file docker-compose.prod.yml --env-file .env
+          missing=0
+          for key in PROD_HOST PROD_SSH_USER PROD_APP_DIR PROD_ENV_FILE PROD_SSH_PRIVATE_KEY; do
+            if [[ -z "${!key}" ]]; then
+              echo "ERROR: missing required production secret: $key"
+              missing=1
+            fi
+          done
 
-      - name: Apply Placeholder For Future Remote Flow
-        if: ${{ inputs.operation == 'apply' && secrets.PROD_DEPLOY_HOST != '' && secrets.PROD_DEPLOY_USER != '' && secrets.PROD_DEPLOY_SSH_KEY != '' }}
-        run: |
-          echo "Secrets detected. Remote production deployment is not enabled in this phase."
-          echo "Future implementation will run scripts/deploy-prod.sh --apply on a controlled target."
+          if [[ "${{ inputs.operation }}" == "apply" && -z "${{ inputs.target_image }}" ]]; then
+            echo "ERROR: target_image is required for apply."
+            missing=1
+          fi
 
-      - name: Rollback Request Without Secrets (Safe Fallback)
-        if: ${{ inputs.operation == 'rollback' && inputs.rollback_image != '' && (secrets.PROD_DEPLOY_HOST == '' || secrets.PROD_DEPLOY_USER == '' || secrets.PROD_DEPLOY_SSH_KEY == '') }}
-        run: |
-          echo "Rollback requested, but required production deploy secrets are missing."
-          echo "Running rollback plan mode only."
-          bash scripts/rollback.sh \
-            --target-image "${{ inputs.rollback_image }}" \
-            --compose-file docker-compose.prod.yml \
-            --env-file .env
+          if [[ "${{ inputs.operation }}" == "rollback" && -z "${{ inputs.rollback_image }}" ]]; then
+            echo "ERROR: rollback_image is required for rollback."
+            missing=1
+          fi
 
-      - name: Rollback Input Missing (No-Op)
-        if: ${{ inputs.operation == 'rollback' && inputs.rollback_image == '' }}
-        run: |
-          echo "Rollback requested without rollback_image input."
-          echo "No action taken. Provide rollback_image to run rollback planning."
+          if [[ "$missing" -eq 1 ]]; then
+            echo "Production operation rejected due to missing required inputs/secrets."
+            exit 1
+          fi
 
-      - name: Rollback Placeholder For Future Remote Flow
-        if: ${{ inputs.operation == 'rollback' && secrets.PROD_DEPLOY_HOST != '' && secrets.PROD_DEPLOY_USER != '' && secrets.PROD_DEPLOY_SSH_KEY != '' }}
+      - name: Prepare Production SSH
+        if: ${{ inputs.operation == 'apply' || inputs.operation == 'rollback' }}
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_SSH_PORT: ${{ secrets.PROD_SSH_PORT }}
+          PROD_SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
         run: |
-          echo "Secrets detected. Remote production rollback is not enabled in this phase."
-          echo "Future implementation will run scripts/rollback.sh --apply on a controlled target."
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf "%s\n" "$PROD_SSH_PRIVATE_KEY" > ~/.ssh/prod_deploy_key
+          chmod 600 ~/.ssh/prod_deploy_key
+
+          PORT="${PROD_SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" "$PROD_HOST" >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Sync Repository To Production Host
+        if: ${{ inputs.operation == 'apply' || inputs.operation == 'rollback' }}
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
+          PROD_SSH_PORT: ${{ secrets.PROD_SSH_PORT }}
+          PROD_APP_DIR: ${{ secrets.PROD_APP_DIR }}
+        run: |
+          PORT="${PROD_SSH_PORT:-22}"
+          rsync -az --delete \
+            --exclude ".git" \
+            --exclude "node_modules" \
+            -e "ssh -i ~/.ssh/prod_deploy_key -p ${PORT} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            ./ "${PROD_SSH_USER}@${PROD_HOST}:${PROD_APP_DIR}/"
+
+      - name: Upload Production Env File
+        if: ${{ inputs.operation == 'apply' || inputs.operation == 'rollback' }}
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
+          PROD_SSH_PORT: ${{ secrets.PROD_SSH_PORT }}
+          PROD_APP_DIR: ${{ secrets.PROD_APP_DIR }}
+          PROD_ENV_FILE: ${{ secrets.PROD_ENV_FILE }}
+        run: |
+          PORT="${PROD_SSH_PORT:-22}"
+          ssh -i ~/.ssh/prod_deploy_key -p "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "${PROD_SSH_USER}@${PROD_HOST}" "mkdir -p '${PROD_APP_DIR}' && cat > '${PROD_APP_DIR}/.env'" <<< "$PROD_ENV_FILE"
+
+      - name: Execute Production Apply
+        if: ${{ inputs.operation == 'apply' }}
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
+          PROD_SSH_PORT: ${{ secrets.PROD_SSH_PORT }}
+          PROD_APP_DIR: ${{ secrets.PROD_APP_DIR }}
+          PROD_DOCKER_COMPOSE_FILE: ${{ secrets.PROD_DOCKER_COMPOSE_FILE }}
+          PROD_HEALTHCHECK_URL: ${{ secrets.PROD_HEALTHCHECK_URL }}
+        run: |
+          PORT="${PROD_SSH_PORT:-22}"
+          COMPOSE_FILE="${PROD_DOCKER_COMPOSE_FILE:-docker-compose.prod.yml}"
+          HEALTH_URL="${PROD_HEALTHCHECK_URL:-http://127.0.0.1:3001/healthz}"
+          TARGET_IMAGE="${{ inputs.target_image }}"
+
+          echo "APPLY APPROVED: executing controlled production deployment."
+          echo "Target image: ${TARGET_IMAGE}"
+
+          ssh -i ~/.ssh/prod_deploy_key -p "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "${PROD_SSH_USER}@${PROD_HOST}" \
+            "cd '${PROD_APP_DIR}' && bash scripts/deploy-prod.sh --apply --compose-file '${COMPOSE_FILE}' --env-file .env --project-name cloud-claw-prod --prod-image '${TARGET_IMAGE}' --health-url '${HEALTH_URL}'"
+
+      - name: Execute Production Rollback
+        if: ${{ inputs.operation == 'rollback' }}
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
+          PROD_SSH_PORT: ${{ secrets.PROD_SSH_PORT }}
+          PROD_APP_DIR: ${{ secrets.PROD_APP_DIR }}
+          PROD_DOCKER_COMPOSE_FILE: ${{ secrets.PROD_DOCKER_COMPOSE_FILE }}
+          PROD_HEALTHCHECK_URL: ${{ secrets.PROD_HEALTHCHECK_URL }}
+        run: |
+          PORT="${PROD_SSH_PORT:-22}"
+          COMPOSE_FILE="${PROD_DOCKER_COMPOSE_FILE:-docker-compose.prod.yml}"
+          HEALTH_URL="${PROD_HEALTHCHECK_URL:-http://127.0.0.1:3001/healthz}"
+          ROLLBACK_IMAGE="${{ inputs.rollback_image }}"
+
+          echo "ROLLBACK RISK NOTICE: rollback may cause temporary service impact."
+          echo "Rollback target image: ${ROLLBACK_IMAGE}"
+
+          ssh -i ~/.ssh/prod_deploy_key -p "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "${PROD_SSH_USER}@${PROD_HOST}" \
+            "cd '${PROD_APP_DIR}' && bash scripts/rollback.sh --apply --target-image '${ROLLBACK_IMAGE}' --compose-file '${COMPOSE_FILE}' --env-file .env --project-name cloud-claw-prod --health-url '${HEALTH_URL}'"

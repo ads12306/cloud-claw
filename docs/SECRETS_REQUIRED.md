@@ -36,21 +36,37 @@ Do not hardcode these values in repository files, scripts, or workflow YAML.
 - Deploy user has write access to `STAGING_APP_DIR`.
 - Optional registry auth already configured on server if private image pulls are required.
 
-## Production Inputs (Still Placeholder In Current Phase)
+## Production Inputs (Ready But Gated)
 
-### GitHub Actions Secrets (Required Later)
+Production secrets must be isolated from staging secrets and scoped only to the `production` environment.
 
-- `PROD_DEPLOY_HOST`
-- `PROD_DEPLOY_USER`
-- `PROD_DEPLOY_SSH_KEY`
-- `PROD_ENV_FILE_B64` or equivalent secure env injection
-- `PROD_IMAGE_REGISTRY`
+### GitHub Actions Secrets (Required For Apply/Rollback)
 
-### GitHub Actions Secrets (Optional Later)
+- `PROD_HOST`
+  - Use in workflow: SSH target host for production operations.
+- `PROD_SSH_USER`
+  - Use in workflow: least-privileged deploy account on production server.
+- `PROD_SSH_PRIVATE_KEY`
+  - Use in workflow: private key used only for production SSH access.
+- `PROD_APP_DIR`
+  - Use in workflow: remote production deployment directory.
+- `PROD_ENV_FILE`
+  - Use in workflow: full production `.env` content uploaded during release.
 
+### GitHub Actions Secrets (Optional For Production)
+
+- `PROD_SSH_PORT` (default: `22`)
+  - Use in workflow: custom production SSH port.
+- `PROD_DOCKER_COMPOSE_FILE` (default: `docker-compose.prod.yml`)
+  - Use in workflow: override compose file path on production host.
+- `PROD_HEALTHCHECK_URL` (default: `http://127.0.0.1:3001/healthz`)
+  - Use in workflow: override post-release healthcheck endpoint.
 - `PROD_HEALTHCHECK_TOKEN`
+  - Use in workflow: token for protected health endpoint access.
 - `REGISTRY_PULL_TOKEN`
+  - Use on server: private image registry pull authentication if required.
 - `NOTIFICATION_WEBHOOK_URL`
+  - Use in workflow: release status notifications.
 
 ## Required vs Optional Summary
 
@@ -64,7 +80,19 @@ Do not hardcode these values in repository files, scripts, or workflow YAML.
   - `STAGING_SSH_PORT`
   - `STAGING_DOCKER_COMPOSE_FILE`
   - `STAGING_HEALTHCHECK_URL`
-- Production values remain future-stage prerequisites.
+- Required for production apply/rollback now:
+  - `PROD_HOST`
+  - `PROD_SSH_USER`
+  - `PROD_SSH_PRIVATE_KEY`
+  - `PROD_APP_DIR`
+  - `PROD_ENV_FILE`
+- Optional for production:
+  - `PROD_SSH_PORT`
+  - `PROD_DOCKER_COMPOSE_FILE`
+  - `PROD_HEALTHCHECK_URL`
+  - `PROD_HEALTHCHECK_TOKEN`
+  - `REGISTRY_PULL_TOKEN`
+  - `NOTIFICATION_WEBHOOK_URL`
 
 ## Why These Values Must Not Be Committed
 

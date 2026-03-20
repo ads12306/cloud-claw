@@ -4,7 +4,7 @@ Cloud Claw is an OpenClaw-oriented backend service scaffold with staged deployme
 
 ## Current Stage
 
-This repository is currently in Phase 4 (real staging deployment integration).
+This repository is currently in Phase 5 (production controlled release gate baseline).
 The current `app/` service is still a minimal runtime skeleton for workflow validation and does not represent formal business integration.
 
 ## Current Completion Status
@@ -17,10 +17,13 @@ The current `app/` service is still a minimal runtime skeleton for workflow vali
   - GitHub Actions CI + staging/prod workflow baseline with safety-first boundaries.
 - Phase 4 completed:
   - staging real deployment path integrated (secrets-gated remote deployment).
+- Phase 5 completed:
+  - production release flow added with mandatory workflow dispatch + environment gate.
+  - apply/rollback require production secrets and explicit operator intent.
 - Production status:
-  - production is still controlled placeholder mode, not real release-connected.
+  - production is ready but gated (manual approval + guarded execution).
 - Next stage direction:
-  - production gate hardening and release safety controls will be addressed in the next phase.
+  - automated release management hardening and deeper rollback safety controls.
 
 ## Standard Layout
 
@@ -49,7 +52,8 @@ The current `app/` service is still a minimal runtime skeleton for workflow vali
 - Production direct SSH/manual edits are out of scope by policy.
 - Staging workflow now includes a secrets-gated real remote deployment path.
 - If required staging secrets are missing, remote deployment is explicitly skipped.
-- Production deployment script is still a controlled placeholder for future CI/CD gates.
+- Production deployment script is a controlled entrypoint and only executes apply/rollback under gated workflow conditions.
+- Production workflow now supports gated `plan/apply/rollback` with explicit secret checks.
 - Rollback is a minimal safe baseline and requires release metadata for full automation.
 - CI workflow runs on pull requests and validates shell scripts plus compose configs.
 - Staging workflow supports push on main/master and workflow dispatch, with local demo deploy and real remote path when secrets are present.
@@ -58,4 +62,5 @@ The current `app/` service is still a minimal runtime skeleton for workflow vali
 - Project status reference: `docs/PROJECT_STATUS.md`.
 - Runbook reference: `docs/RUNBOOK.md`.
 - Staging acceptance checklist: `docs/STAGING_ACCEPTANCE_CHECKLIST.md`.
+- Production release checklist: `docs/PRODUCTION_RELEASE_CHECKLIST.md`.
 - Secrets reference: `docs/SECRETS_REQUIRED.md`.

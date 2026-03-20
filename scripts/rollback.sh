@@ -20,6 +20,10 @@ log() {
   printf '[rollback] %s\n' "$*"
 }
 
+warn() {
+  printf '[rollback] WARN: %s\n' "$*"
+}
+
 usage() {
   cat <<'EOF'
 Usage: scripts/rollback.sh [options]
@@ -126,21 +130,38 @@ if [[ -z "$TARGET_IMAGE" ]]; then
   log "ERROR: rollback target image is not available."
   log "Provide --target-image or maintain release metadata in $RELEASE_RECORD_FILE."
   log "Current boundary: full automatic rollback requires CI to persist release history."
+  log "Current supported rollback methods:"
+  log "1) explicit --target-image <image:tag>"
+  log "2) release metadata file with PREVIOUS_PROD_IMAGE"
   exit 2
 fi
 
 compose_cmd=(docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE")
 export PROD_IMAGE="$TARGET_IMAGE"
 
+log "Rollback capability boundary:"
+log "- This script performs image-level rollback via docker compose."
+log "- It does not perform database schema rollback."
+log "- It depends on known-good image tags from release history or manual input."
 log "Rollback target image: $TARGET_IMAGE"
 log "Validating rollback compose configuration..."
-"${compose_cmd[@]}" config >/dev/null
+if ! "${compose_cmd[@]}" config >/dev/null; then
+  log "ERROR: rollback compose validation failed."
+  log "Possible causes: docker unavailable, invalid compose file, invalid env values."
+  exit 1
+fi
 
 if [[ "$APPLY" != true ]]; then
+  warn "PLAN MODE: rollback preview only."
+  log "Planned rollback actions:"
+  log "- set PROD_IMAGE to '$TARGET_IMAGE'"
+  log "- run docker compose up -d"
+  log "- run post-rollback healthcheck: $HEALTH_URL"
   log "PLAN ONLY: rollback not applied. Re-run with --apply to execute."
   exit 0
 fi
 
+warn "APPLY MODE ENABLED: rollback may cause temporary service interruption."
 log "Applying rollback..."
 "${compose_cmd[@]}" up -d
 

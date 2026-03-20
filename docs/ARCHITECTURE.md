@@ -12,10 +12,10 @@ As of 2026-03-20, `D:\Projects\cloud-claw` had no existing source files. This ph
 - GitHub Actions responsibility:
   - run CI checks on pull requests.
   - execute staging deployment workflow with secrets-gated remote path.
-  - keep production workflow as controlled placeholder until next phase.
+  - execute production workflow through manual gate and required reviewers.
 - Environment status:
   - staging is real-integrated through controlled SSH + script execution.
-  - production remains approval-oriented placeholder and is not real-release-connected.
+  - production is ready but gated through manual dispatch and secret checks.
 
 ## Top-Level Structure
 
@@ -66,7 +66,7 @@ As of 2026-03-20, `D:\Projects\cloud-claw` had no existing source files. This ph
    - Trigger: `workflow_dispatch` only.
    - Uses `environment: production` as manual approval structure hook.
    - Supports `plan/apply/rollback` dispatch inputs.
-   - Keeps apply/rollback as guarded placeholders until secrets and protected environment rules are fully configured.
+   - Executes apply/rollback only when required production secrets and inputs are present.
 
 ## Staging Delivery Chain (Phase 4)
 
@@ -89,9 +89,38 @@ As of 2026-03-20, `D:\Projects\cloud-claw` had no existing source files. This ph
 
 ## Production Status In Current Phase
 
-- Production workflow remains a controlled placeholder entrypoint.
-- No real production remote deployment is enabled in this phase.
-- Approval and secrets wiring are documented but intentionally not activated for real release execution.
+- Production workflow is enabled as a controlled release gate.
+- No automatic production release trigger exists; manual dispatch is required.
+- Approval and secrets gating are mandatory before apply/rollback execution.
+
+## Production Gate Flow (Text Diagram)
+
+1. Operator triggers `deploy-prod.yml` manually (`workflow_dispatch`).
+2. Workflow enters GitHub `production` environment gate.
+3. Required reviewers approve release intent.
+4. Preflight validates scripts and compose configuration.
+5. Workflow validates required production secrets and operation inputs.
+6. Workflow syncs repository/env to production host.
+7. Based on operation:
+   - `plan`: output planned actions only.
+   - `apply`: execute `scripts/deploy-prod.sh --apply`.
+   - `rollback`: execute `scripts/rollback.sh --apply`.
+8. Workflow performs healthcheck and logs deployment outcome.
+
+## Staging vs Production Differences
+
+- Trigger mode:
+  - staging supports push + manual dispatch.
+  - production supports manual dispatch only.
+- Approval model:
+  - staging can run without reviewer gate.
+  - production requires environment reviewer approval.
+- Secrets policy:
+  - both require secrets for remote execution.
+  - production requires dedicated production-only secrets.
+- Risk posture:
+  - staging validates changes rapidly.
+  - production prioritizes explicit operator intent and rollback readiness.
 
 ## Security Baselines
 
