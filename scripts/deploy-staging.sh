@@ -14,10 +14,42 @@ HEALTH_INTERVAL=3
 BUILD_FLAG=false
 SKIP_HEALTHCHECK=false
 WORKDIR=""
+STEP="init"
 
 log() {
   printf '[deploy-staging] %s\n' "$*"
 }
+
+warn() {
+  printf '[deploy-staging] WARN: %s\n' "$*"
+}
+
+print_failure_hints() {
+  log "Most likely issue categories:"
+  case "$1" in
+    validate)
+      log "- Input/config: missing compose/env file, wrong workdir, invalid arguments."
+      ;;
+    compose-up)
+      log "- Docker/Compose: daemon unavailable, image pull/build failure, permission denied."
+      ;;
+    healthcheck)
+      log "- Healthcheck: app failed to start, wrong endpoint/port, dependency not ready."
+      ;;
+    *)
+      log "- General deploy issue: inspect docker compose output and server logs."
+      ;;
+  esac
+}
+
+on_error() {
+  local exit_code=$?
+  log "ERROR: deployment failed at step '${STEP}' (exit code: ${exit_code})."
+  print_failure_hints "$STEP"
+  exit "$exit_code"
+}
+
+trap on_error ERR
 
 usage() {
   cat <<'EOF'
@@ -107,11 +139,13 @@ if [[ -n "$WORKDIR" ]]; then
 fi
 
 if [[ ! -f "$COMPOSE_FILE" ]]; then
+  STEP="validate"
   log "ERROR: compose file not found: $COMPOSE_FILE"
   exit 2
 fi
 
 if [[ ! -f "$ENV_FILE" ]]; then
+  STEP="validate"
   log "ERROR: env file not found: $ENV_FILE"
   log "HINT: copy .env.example to .env and fill non-secret values."
   exit 2
@@ -125,6 +159,7 @@ if [[ "$BUILD_FLAG" == true ]]; then
 fi
 
 log "Deploying staging stack..."
+STEP="compose-up"
 "${compose_cmd[@]}" "${up_args[@]}"
 
 if [[ "$SKIP_HEALTHCHECK" == true ]]; then
@@ -134,9 +169,17 @@ if [[ "$SKIP_HEALTHCHECK" == true ]]; then
 fi
 
 log "Running post-deploy health check..."
-bash "${SCRIPT_DIR}/healthcheck.sh" \
+STEP="healthcheck"
+if ! bash "${SCRIPT_DIR}/healthcheck.sh" \
   --url "$HEALTH_URL" \
   --retries "$HEALTH_RETRIES" \
-  --interval "$HEALTH_INTERVAL"
+  --interval "$HEALTH_INTERVAL"; then
+  log "ERROR: healthcheck failed for URL: $HEALTH_URL"
+  warn "Collecting quick diagnostic context..."
+  "${compose_cmd[@]}" ps || true
+  "${compose_cmd[@]}" logs --tail 80 || true
+  log "HINT: verify app bind port, env values, dependency readiness, and health endpoint path."
+  exit 1
+fi
 
 log "SUCCESS: staging deployment completed."

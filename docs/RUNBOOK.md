@@ -195,3 +195,57 @@ Current boundary:
 4. Optionally SSH to staging server and run:
    - `docker compose -f <compose-file> ps` in `STAGING_APP_DIR`
    - confirm containers were recreated/updated for the current run.
+
+## Staging 联调清单
+
+### Secrets 未配置时预期现象
+
+- `staging-remote-deploy` job 中会显示缺失 secret 名称。
+- workflow 会输出 `SKIPPED: staging remote deploy not executed.`。
+- 不会出现“远程已发布成功”的误导性结论。
+
+### Secrets 已配置时预期现象
+
+- `Evaluate Secrets Readiness` 输出 `ready=true`。
+- 后续步骤会执行：
+  - `Prepare SSH`
+  - `Sync Repository To Staging Host`
+  - `Upload Environment File To Staging Host`
+  - `Execute Remote Staging Deploy`
+- 最终状态应显示远程部署路径已执行。
+
+### GitHub Actions 日志关键步骤
+
+- `staging-local-demo` 中：
+  - `Validate Script Syntax`
+  - `Validate Staging Compose`
+  - `Local Staging Deploy Demo`
+- `staging-remote-deploy` 中：
+  - `Evaluate Secrets Readiness`
+  - `Prepare SSH`
+  - `Sync Repository To Staging Host`
+  - `Execute Remote Staging Deploy`
+
+### 服务器端验证部署是否真正发生
+
+1. 登录 staging 服务器后进入 `STAGING_APP_DIR`。
+2. 查看文件更新时间，确认本次 rsync 已同步。
+3. 运行 `docker compose -f <compose-file> ps` 确认容器状态。
+4. 查看最近日志：`docker compose -f <compose-file> logs --tail 100`。
+5. 从服务器本地或外部访问 healthcheck URL，确认返回 healthy。
+
+### healthcheck 失败排查顺序
+
+1. 先确认容器是否在运行：`docker compose ps`。
+2. 检查应用日志是否有启动失败或端口冲突。
+3. 核对 `.env` 是否完整、关键变量是否正确。
+4. 核对 `STAGING_HEALTHCHECK_URL` 路径和端口映射。
+5. 若依赖外部服务，确认依赖连通性与初始化状态。
+
+### rsync / SSH 失败排查顺序
+
+1. 检查 `STAGING_HOST`、`STAGING_SSH_USER`、`STAGING_SSH_PORT`。
+2. 检查 `SSH_PRIVATE_KEY` 格式、权限、是否对应 authorized_keys。
+3. 检查服务器防火墙、安全组、SSH 守护进程状态。
+4. 检查 deploy 用户对 `STAGING_APP_DIR` 的读写权限。
+5. 检查 known_hosts 与主机指纹变更情况（StrictHostKeyChecking）。

@@ -10,10 +10,39 @@ USER=""
 PORT="22"
 KEY_FILE=""
 REMOTE_COMMAND=""
+STEP="init"
 
 log() {
   printf '[remote-exec-staging] %s\n' "$*"
 }
+
+print_failure_hints() {
+  log "Possible issue categories to investigate:"
+  case "$1" in
+    validate)
+      log "- Input validation: missing arguments, wrong key file path, malformed port."
+      ;;
+    ssh-connect)
+      log "- SSH connectivity/auth: host unreachable, wrong user/key, blocked port, host key mismatch."
+      ;;
+    remote-run)
+      log "- Remote command execution: directory permission, docker permission, compose file/env missing."
+      log "- Application readiness: healthcheck endpoint not reachable after deploy."
+      ;;
+    *)
+      log "- General staging execution issue: inspect workflow logs and remote server logs."
+      ;;
+  esac
+}
+
+on_error() {
+  local exit_code=$?
+  log "ERROR: command failed at step '${STEP}' (exit code: ${exit_code})."
+  print_failure_hints "$STEP"
+  exit "$exit_code"
+}
+
+trap on_error ERR
 
 usage() {
   cat <<'EOF'
@@ -71,18 +100,25 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$HOST" || -z "$USER" || -z "$KEY_FILE" || -z "$REMOTE_COMMAND" ]]; then
+  STEP="validate"
   log "ERROR: --host, --user, --key-file and --command are required"
   usage
   exit 2
 fi
 
 if [[ ! -f "$KEY_FILE" ]]; then
+  STEP="validate"
   log "ERROR: key file not found: $KEY_FILE"
   exit 2
 fi
 
 require_command ssh
 
+STEP="ssh-connect"
+log "Connecting to staging host using SSH (user=${USER}, host=${HOST}, port=${PORT})..."
+
+STEP="remote-run"
+log "Executing remote deployment command..."
 ssh \
   -i "$KEY_FILE" \
   -p "$PORT" \
@@ -91,3 +127,5 @@ ssh \
   -o StrictHostKeyChecking=yes \
   "${USER}@${HOST}" \
   "$REMOTE_COMMAND"
+
+log "SUCCESS: remote command completed."

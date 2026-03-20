@@ -41,4 +41,5 @@ The current `app/` service is still a minimal runtime skeleton for workflow vali
 - Production workflow is workflow-dispatch only and uses GitHub `production` environment as manual approval gate structure.
 - Architecture reference: `docs/ARCHITECTURE.md`.
 - Runbook reference: `docs/RUNBOOK.md`.
+- Staging acceptance checklist: `docs/STAGING_ACCEPTANCE_CHECKLIST.md`.
 - Secrets reference: `docs/SECRETS_REQUIRED.md`.
