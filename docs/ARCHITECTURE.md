@@ -8,7 +8,7 @@ As of 2026-03-20, `D:\Projects\cloud-claw` had no existing source files. This ph
 
 - `app/`: backend runtime code and Docker build context.
 - `infra/`: deployment descriptors and future IaC modules.
-- `scripts/`: operational scripts (deploy, rollback, healthcheck) to be added in later phases.
+- `scripts/`: operational scripts (deploy, rollback, healthcheck) used by local and CI workflows.
 - `docs/`: architecture and runbook documentation.
 
 ## Environment Strategy
@@ -39,11 +39,28 @@ As of 2026-03-20, `D:\Projects\cloud-claw` had no existing source files. This ph
    - Shared health probe utility with retry and interval controls.
    - Returns CI-friendly exit codes for pass/fail gating.
 
+## CI/CD Flow (Phase 3 Baseline)
+
+1. `.github/workflows/ci.yml`
+   - Trigger: pull requests.
+   - Performs shell syntax checks and docker compose configuration validation.
+   - Avoids fake advanced test stages while app remains minimal skeleton.
+2. `.github/workflows/deploy-staging.yml`
+   - Trigger: push to `main` or `master`, and `workflow_dispatch`.
+   - Runs local demonstration deployment through `scripts/deploy-staging.sh`.
+   - Includes remote deployment placeholder steps gated by staging secrets.
+3. `.github/workflows/deploy-prod.yml`
+   - Trigger: `workflow_dispatch` only.
+   - Uses `environment: production` as manual approval structure hook.
+   - Supports `plan/apply/rollback` dispatch inputs.
+   - Keeps apply/rollback as guarded placeholders until secrets and protected environment rules are fully configured.
+
 ## Security Baselines
 
 - Secrets are injected via environment variables or platform secret managers.
 - `.env.example` contains placeholders only.
 - No direct production server edits as standard workflow.
+- Real staging/production deployment requires GitHub Secrets and protected environments (see `docs/SECRETS_REQUIRED.md`).
 
 ## Observability Baselines (Planned)
 

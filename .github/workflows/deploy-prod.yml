@@ -1,0 +1,107 @@
+name: Deploy Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Operation type"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - apply
+          - rollback
+      target_image:
+        description: "Target image for apply (example: registry/org/app:tag)"
+        required: false
+        type: string
+      rollback_image:
+        description: "Rollback image for rollback operation"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Production Preflight Checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare Env
+        run: cp .env.example .env
+
+      - name: Validate Script Syntax
+        run: |
+          bash -n scripts/deploy-prod.sh
+          bash -n scripts/rollback.sh
+          bash -n scripts/healthcheck.sh
+
+      - name: Validate Production Compose
+        run: docker compose -f docker-compose.prod.yml --env-file .env config
+
+  production-gated:
+    name: Production Controlled Entry
+    runs-on: ubuntu-latest
+    needs: preflight
+    # Configure required reviewers on the "production" environment in repository settings.
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare Env
+        run: cp .env.example .env
+
+      - name: Plan Mode (Default Safe Path)
+        if: ${{ inputs.operation == 'plan' }}
+        run: |
+          bash scripts/deploy-prod.sh \
+            --plan \
+            --compose-file docker-compose.prod.yml \
+            --env-file .env \
+            --project-name cloud-claw-prod-ci
+
+      - name: Apply Request Without Secrets (Safe Fallback)
+        if: ${{ inputs.operation == 'apply' && (secrets.PROD_DEPLOY_HOST == '' || secrets.PROD_DEPLOY_USER == '' || secrets.PROD_DEPLOY_SSH_KEY == '') }}
+        run: |
+          echo "Apply requested, but required production deploy secrets are missing."
+          echo "Running plan mode only."
+          bash scripts/deploy-prod.sh --plan --compose-file docker-compose.prod.yml --env-file .env
+
+      - name: Apply Placeholder For Future Remote Flow
+        if: ${{ inputs.operation == 'apply' && secrets.PROD_DEPLOY_HOST != '' && secrets.PROD_DEPLOY_USER != '' && secrets.PROD_DEPLOY_SSH_KEY != '' }}
+        run: |
+          echo "Secrets detected. Remote production deployment is not enabled in this phase."
+          echo "Future implementation will run scripts/deploy-prod.sh --apply on a controlled target."
+
+      - name: Rollback Request Without Secrets (Safe Fallback)
+        if: ${{ inputs.operation == 'rollback' && inputs.rollback_image != '' && (secrets.PROD_DEPLOY_HOST == '' || secrets.PROD_DEPLOY_USER == '' || secrets.PROD_DEPLOY_SSH_KEY == '') }}
+        run: |
+          echo "Rollback requested, but required production deploy secrets are missing."
+          echo "Running rollback plan mode only."
+          bash scripts/rollback.sh \
+            --target-image "${{ inputs.rollback_image }}" \
+            --compose-file docker-compose.prod.yml \
+            --env-file .env
+
+      - name: Rollback Input Missing (No-Op)
+        if: ${{ inputs.operation == 'rollback' && inputs.rollback_image == '' }}
+        run: |
+          echo "Rollback requested without rollback_image input."
+          echo "No action taken. Provide rollback_image to run rollback planning."
+
+      - name: Rollback Placeholder For Future Remote Flow
+        if: ${{ inputs.operation == 'rollback' && secrets.PROD_DEPLOY_HOST != '' && secrets.PROD_DEPLOY_USER != '' && secrets.PROD_DEPLOY_SSH_KEY != '' }}
+        run: |
+          echo "Secrets detected. Remote production rollback is not enabled in this phase."
+          echo "Future implementation will run scripts/rollback.sh --apply on a controlled target."

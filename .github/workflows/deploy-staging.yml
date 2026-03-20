@@ -1,0 +1,64 @@
+name: Deploy Staging
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-local-demo:
+    name: Staging Local Smoke Deployment
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Script Syntax
+        run: |
+          bash -n scripts/healthcheck.sh
+          bash -n scripts/deploy-staging.sh
+
+      - name: Validate Staging Compose
+        run: docker compose -f docker-compose.staging.yml --env-file .env.example config
+
+      - name: Local Staging Deploy Demo
+        run: |
+          cp .env.example .env
+          bash scripts/deploy-staging.sh \
+            --build \
+            --compose-file docker-compose.staging.yml \
+            --env-file .env \
+            --project-name cloud-claw-staging-ci \
+            --health-url http://127.0.0.1:3000/healthz
+
+      - name: Cleanup Local Demo Stack
+        if: always()
+        run: docker compose -p cloud-claw-staging-ci -f docker-compose.staging.yml --env-file .env down -v
+
+  staging-remote-placeholder:
+    name: Staging Remote Deploy Placeholder
+    runs-on: ubuntu-latest
+    needs: staging-local-demo
+
+    steps:
+      - name: Placeholder Message
+        run: |
+          echo "Remote staging deployment is intentionally disabled in this phase."
+          echo "Future enablement requires repository secrets and a controlled runner path."
+
+      # Future extension point:
+      # Enable this step only after required secrets are configured and reviewed.
+      - name: Future Remote Deploy Hook
+        if: ${{ secrets.STAGING_DEPLOY_HOST != '' && secrets.STAGING_DEPLOY_USER != '' && secrets.STAGING_DEPLOY_SSH_KEY != '' }}
+        run: |
+          echo "Secrets detected."
+          echo "In a future phase, this step will call scripts/deploy-staging.sh on a controlled target."

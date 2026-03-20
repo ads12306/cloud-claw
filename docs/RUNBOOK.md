@@ -2,8 +2,20 @@
 
 ## Scope
 
-This runbook defines Phase 2 operational scripts for local and CI-oriented workflows.
+This runbook defines Phase 3 operational scripts and CI workflow boundaries.
 It does not authorize direct manual production server changes.
+
+## CI Workflow Triggers
+
+- `ci.yml`
+  - Trigger: `pull_request`
+  - Purpose: validate shell syntax and docker compose config only.
+- `deploy-staging.yml`
+  - Trigger: `push` to `main`/`master`, `workflow_dispatch`
+  - Purpose: run local staging deploy demo and keep remote deployment as secrets-gated placeholder.
+- `deploy-prod.yml`
+  - Trigger: `workflow_dispatch` only
+  - Purpose: controlled production entrypoint with environment approval structure.
 
 ## Staging Deployment
 
@@ -52,6 +64,7 @@ bash scripts/deploy-prod.sh \
 Notes:
 - This is a controlled entrypoint, not a direct production SSH script.
 - No root assumptions and no hardcoded host credentials.
+- In GitHub Actions, production apply/rollback stays placeholder-only until required secrets and environment protections are configured.
 
 ## Healthcheck Usage
 
@@ -112,3 +125,6 @@ Current boundary:
 - `deploy-prod.sh` is intentionally guarded and not a full production release pipeline.
 - `rollback.sh` depends on explicit target image or external release metadata.
 - Current app service is a minimal runtime skeleton, not final business integration.
+- `deploy-staging.yml` remote deployment path is placeholder until staging secrets are configured.
+- `deploy-prod.yml` requires GitHub `production` environment reviewer rules to enforce real human approval.
+- Required secrets are documented in `docs/SECRETS_REQUIRED.md`.
