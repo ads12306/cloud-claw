@@ -1,0 +1,19 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Node artifacts
+node_modules/
+dist/
+coverage/
+
+# Logs and temp files
+*.log
+*.tmp
+tmp/
+.cache/
+
+# Docker local artifacts
+.docker/
+docker-data/
