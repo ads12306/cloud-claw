@@ -55,6 +55,31 @@ As of 2026-03-20, `D:\Projects\cloud-claw` had no existing source files. This ph
    - Supports `plan/apply/rollback` dispatch inputs.
    - Keeps apply/rollback as guarded placeholders until secrets and protected environment rules are fully configured.
 
+## Staging Delivery Chain (Phase 4)
+
+1. GitHub Actions `deploy-staging.yml` starts on `push` (main/master) or manual dispatch.
+2. Local validation/demo step verifies scripts and compose integrity.
+3. Secrets-gated remote path checks required staging secrets.
+4. If ready, workflow:
+   - opens SSH session with least-privileged deploy user,
+   - syncs repository files to `STAGING_APP_DIR`,
+   - writes runtime `.env` from secret payload,
+   - executes `scripts/deploy-staging.sh` on staging host.
+5. If secrets are missing, workflow explicitly reports skip and does not claim successful remote deployment.
+
+## Why Staging First
+
+- Staging reduces blast radius while validating deployment automation and permissions.
+- SSH/user/host hardening can be tested in lower-risk environment.
+- Rollback and observability refinements can be validated before production enablement.
+- Production remains protected until staging evidence is stable.
+
+## Production Status In Current Phase
+
+- Production workflow remains a controlled placeholder entrypoint.
+- No real production remote deployment is enabled in this phase.
+- Approval and secrets wiring are documented but intentionally not activated for real release execution.
+
 ## Security Baselines
 
 - Secrets are injected via environment variables or platform secret managers.

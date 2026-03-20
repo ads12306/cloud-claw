@@ -25,6 +25,7 @@ jobs:
         run: |
           bash -n scripts/healthcheck.sh
           bash -n scripts/deploy-staging.sh
+          bash -n scripts/remote-exec-staging.sh
           bash -n scripts/deploy-prod.sh
           bash -n scripts/rollback.sh
 

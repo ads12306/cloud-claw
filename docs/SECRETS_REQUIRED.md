@@ -1,52 +1,74 @@
-# Secrets Required For Real Deployments
+# Secrets And Sensitive Config Required
 
 ## Purpose
 
-This document lists secrets needed to move from safe local/demo workflows to real staging/production delivery.
-No real values are stored in repository files.
+This document defines sensitive inputs needed for real staging/prod deployments.
+Do not hardcode these values in repository files, scripts, or workflow YAML.
 
-## Required Secrets
+## Staging Real Deployment Inputs
 
-### Staging
+### GitHub Actions Secrets (Required)
 
-- `STAGING_DEPLOY_HOST` (required)
-  - Purpose: target host or endpoint used by controlled staging deployment workflow.
-- `STAGING_DEPLOY_USER` (required)
-  - Purpose: remote identity for staging deployment actions.
-- `STAGING_DEPLOY_SSH_KEY` (required)
-  - Purpose: private key for authenticated controlled staging access.
-- `STAGING_ENV_FILE_B64` (required)
-  - Purpose: base64-encoded environment configuration injected at deploy time.
-- `STAGING_IMAGE_REGISTRY` (required)
-  - Purpose: container registry for staging images.
+- `STAGING_HOST`
+  - Use in workflow: SSH target host for staging deployment.
+- `STAGING_SSH_USER`
+  - Use in workflow: least-privileged deploy account on staging server.
+- `SSH_PRIVATE_KEY`
+  - Use in workflow: private key used by GitHub Actions runner for SSH access.
+- `STAGING_APP_DIR`
+  - Use in workflow: remote deployment directory where repository files are synced.
+- `STAGING_ENV_FILE`
+  - Use in workflow: full staging `.env` content uploaded to server as `${STAGING_APP_DIR}/.env`.
 
-### Production
+### GitHub Actions Secrets (Optional)
 
-- `PROD_DEPLOY_HOST` (required)
-  - Purpose: target host or endpoint used by controlled production deployment workflow.
-- `PROD_DEPLOY_USER` (required)
-  - Purpose: remote identity for production deployment actions.
-- `PROD_DEPLOY_SSH_KEY` (required)
-  - Purpose: private key for authenticated controlled production access.
-- `PROD_ENV_FILE_B64` (required)
-  - Purpose: base64-encoded production environment variables injected at runtime.
-- `PROD_IMAGE_REGISTRY` (required)
-  - Purpose: container registry for production images.
+- `STAGING_SSH_PORT` (default: `22`)
+  - Use in workflow: custom SSH port.
+- `STAGING_DOCKER_COMPOSE_FILE` (default: `docker-compose.staging.yml`)
+  - Use in workflow: override remote compose file path.
+- `STAGING_HEALTHCHECK_URL` (default: `http://127.0.0.1:3000/healthz`)
+  - Use in workflow: override healthcheck URL used by deploy script.
 
-## Optional Secrets
+### Server-Side Requirements (Not Stored In Repo)
 
-- `STAGING_HEALTHCHECK_TOKEN` (optional)
-  - Purpose: token for protected staging health endpoints when anonymous checks are disabled.
-- `PROD_HEALTHCHECK_TOKEN` (optional)
-  - Purpose: token for protected production health endpoints.
-- `NOTIFICATION_WEBHOOK_URL` (optional)
-  - Purpose: send deployment status notifications (chat/incident tools).
-- `REGISTRY_PULL_TOKEN` (optional)
-  - Purpose: authenticate private image pulls if target runtime is not pre-authenticated.
+- Docker engine + Docker Compose plugin installed on staging server.
+- Deploy user is allowed to run docker/compose commands (for example via `docker` group).
+- Deploy user has write access to `STAGING_APP_DIR`.
+- Optional registry auth already configured on server if private image pulls are required.
 
-## Why Secrets Are Not Hardcoded
+## Production Inputs (Still Placeholder In Current Phase)
 
-- Hardcoding secrets in repository files is a high-risk leak vector.
-- PR-based workflows need reviewable, non-sensitive code only.
-- GitHub Secrets and protected Environments provide controlled access and auditability.
-- Staging and production require strict separation to reduce blast radius and accidental misuse.
+### GitHub Actions Secrets (Required Later)
+
+- `PROD_DEPLOY_HOST`
+- `PROD_DEPLOY_USER`
+- `PROD_DEPLOY_SSH_KEY`
+- `PROD_ENV_FILE_B64` or equivalent secure env injection
+- `PROD_IMAGE_REGISTRY`
+
+### GitHub Actions Secrets (Optional Later)
+
+- `PROD_HEALTHCHECK_TOKEN`
+- `REGISTRY_PULL_TOKEN`
+- `NOTIFICATION_WEBHOOK_URL`
+
+## Required vs Optional Summary
+
+- Required for real staging deploy now:
+  - `STAGING_HOST`
+  - `STAGING_SSH_USER`
+  - `SSH_PRIVATE_KEY`
+  - `STAGING_APP_DIR`
+  - `STAGING_ENV_FILE`
+- Optional for staging:
+  - `STAGING_SSH_PORT`
+  - `STAGING_DOCKER_COMPOSE_FILE`
+  - `STAGING_HEALTHCHECK_URL`
+- Production values remain future-stage prerequisites.
+
+## Why These Values Must Not Be Committed
+
+- Secrets in Git history are hard to revoke fully and create long-term risk.
+- PR review should remain non-sensitive and auditable.
+- Environment separation (staging vs production) depends on isolated secret scopes.
+- Secure delivery requires controlled injection at runtime, not plaintext in repository files.

@@ -4,7 +4,7 @@ Cloud Claw is an OpenClaw-oriented backend service scaffold with staged deployme
 
 ## Current Stage
 
-This repository is currently in Phase 3 (GitHub Actions baseline).
+This repository is currently in Phase 4 (real staging deployment integration).
 The current `app/` service is still a minimal runtime skeleton for workflow validation and does not represent formal business integration.
 
 ## Standard Layout
@@ -14,7 +14,7 @@ The current `app/` service is still a minimal runtime skeleton for workflow vali
 - `scripts/` deployment and operations scripts
 - `docs/` architecture and operational documentation
 
-## Quick Start (Phase 3)
+## Quick Start (Phase 4)
 
 1. Copy `.env.example` to `.env` and fill non-secret values.
 2. Start staging stack:
@@ -32,10 +32,12 @@ The current `app/` service is still a minimal runtime skeleton for workflow vali
 
 - No real secrets are stored in repo.
 - Production direct SSH/manual edits are out of scope by policy.
-- Production deployment script is a controlled placeholder for future CI/CD gates.
+- Staging workflow now includes a secrets-gated real remote deployment path.
+- If required staging secrets are missing, remote deployment is explicitly skipped.
+- Production deployment script is still a controlled placeholder for future CI/CD gates.
 - Rollback is a minimal safe baseline and requires release metadata for full automation.
 - CI workflow runs on pull requests and validates shell scripts plus compose configs.
-- Staging workflow supports push on main/master and workflow dispatch, with local demo deploy and remote placeholder.
+- Staging workflow supports push on main/master and workflow dispatch, with local demo deploy and real remote path when secrets are present.
 - Production workflow is workflow-dispatch only and uses GitHub `production` environment as manual approval gate structure.
 - Architecture reference: `docs/ARCHITECTURE.md`.
 - Runbook reference: `docs/RUNBOOK.md`.

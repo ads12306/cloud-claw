@@ -2,7 +2,7 @@
 
 ## Scope
 
-This runbook defines Phase 3 operational scripts and CI workflow boundaries.
+This runbook defines Phase 4 staging deployment operations and CI workflow boundaries.
 It does not authorize direct manual production server changes.
 
 ## CI Workflow Triggers
@@ -12,10 +12,53 @@ It does not authorize direct manual production server changes.
   - Purpose: validate shell syntax and docker compose config only.
 - `deploy-staging.yml`
   - Trigger: `push` to `main`/`master`, `workflow_dispatch`
-  - Purpose: run local staging deploy demo and keep remote deployment as secrets-gated placeholder.
+  - Purpose: run local demo checks and execute real staging remote deploy when required secrets are present.
 - `deploy-prod.yml`
   - Trigger: `workflow_dispatch` only
   - Purpose: controlled production entrypoint with environment approval structure.
+
+## Staging Real Integration Prerequisites
+
+Required GitHub Secrets:
+- `STAGING_HOST`
+- `STAGING_SSH_USER`
+- `SSH_PRIVATE_KEY`
+- `STAGING_APP_DIR`
+- `STAGING_ENV_FILE`
+
+Optional GitHub Secrets:
+- `STAGING_SSH_PORT`
+- `STAGING_DOCKER_COMPOSE_FILE`
+- `STAGING_HEALTHCHECK_URL`
+
+See `docs/SECRETS_REQUIRED.md` for details.
+
+## Staging Server Requirements
+
+- Linux server with Docker engine and Docker Compose plugin installed.
+- A dedicated deploy user (non-root) with minimum permissions:
+  - SSH login permission
+  - write permission to `STAGING_APP_DIR`
+  - permission to run docker/compose commands
+- Network access allowing GitHub Actions runner to reach server SSH endpoint.
+- Optional: container registry auth pre-configured on staging host for private images.
+
+## Deploy User Minimum Permissions Recommendation
+
+- Use a dedicated account (for example `deploy`) instead of root.
+- Restrict writable paths to deployment directory only.
+- Restrict SSH key scope to deployment use.
+- Avoid shell profiles that require interactive prompts for non-interactive CI sessions.
+
+## First-Time Staging Integration Steps
+
+1. Create deploy user on staging server and grant minimal required permissions.
+2. Prepare `STAGING_APP_DIR` and ensure deploy user can read/write it.
+3. Install Docker + Compose plugin on staging server.
+4. Configure GitHub repository secrets listed above.
+5. Configure GitHub `staging` environment protection rules if needed.
+6. Trigger `Deploy Staging` via `workflow_dispatch`.
+7. Verify deployment and health endpoint response on staging.
 
 ## Staging Deployment
 
@@ -42,6 +85,7 @@ Behavior:
 - Uses Docker Compose to start staging stack.
 - Runs health check after deployment.
 - Fails fast with non-zero exit code on errors.
+- In workflow mode, remote deployment runs only when required staging secrets exist.
 
 ## Production Deployment Entrypoint
 
@@ -117,7 +161,7 @@ PREVIOUS_PROD_IMAGE=your-registry/cloud-claw:previous-tag
 ```
 
 Current boundary:
-- Full automatic rollback is not complete in Phase 2.
+- Full automatic rollback is not complete in Phase 4.
 - CI/CD must persist release history metadata for reliable one-click rollback.
 
 ## Known Limitations
@@ -125,6 +169,29 @@ Current boundary:
 - `deploy-prod.sh` is intentionally guarded and not a full production release pipeline.
 - `rollback.sh` depends on explicit target image or external release metadata.
 - Current app service is a minimal runtime skeleton, not final business integration.
-- `deploy-staging.yml` remote deployment path is placeholder until staging secrets are configured.
+- `deploy-staging.yml` remote deployment is skipped when required secrets are missing.
 - `deploy-prod.yml` requires GitHub `production` environment reviewer rules to enforce real human approval.
 - Required secrets are documented in `docs/SECRETS_REQUIRED.md`.
+
+## Troubleshooting (Staging)
+
+- Symptom: remote deploy step is skipped
+  - Check required staging secrets are configured and non-empty.
+- Symptom: SSH connection fails
+  - Check `STAGING_HOST`, `STAGING_SSH_USER`, key format, and optional `STAGING_SSH_PORT`.
+  - Check server firewall and inbound SSH policy.
+- Symptom: docker command denied on server
+  - Ensure deploy user has permissions to run docker/compose.
+- Symptom: healthcheck fails after deployment
+  - Check app logs on staging server.
+  - Verify `STAGING_HEALTHCHECK_URL` and service port mapping.
+  - Validate remote `.env` content from `STAGING_ENV_FILE`.
+
+## How To Verify Staging Is Really Deployed
+
+1. In GitHub Actions, confirm `staging-remote-deploy` job ran (not skipped) and completed.
+2. Confirm remote deploy step executed `scripts/deploy-staging.sh` through SSH.
+3. Validate staging endpoint returns healthy response.
+4. Optionally SSH to staging server and run:
+   - `docker compose -f <compose-file> ps` in `STAGING_APP_DIR`
+   - confirm containers were recreated/updated for the current run.

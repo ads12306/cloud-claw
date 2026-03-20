@@ -12,6 +12,8 @@ HEALTH_URL="http://127.0.0.1:3000/healthz"
 HEALTH_RETRIES=10
 HEALTH_INTERVAL=3
 BUILD_FLAG=false
+SKIP_HEALTHCHECK=false
+WORKDIR=""
 
 log() {
   printf '[deploy-staging] %s\n' "$*"
@@ -28,6 +30,8 @@ Options:
   --health-url <url>         Health check URL (default: http://127.0.0.1:3000/healthz)
   --health-retries <count>   Health check retry count (default: 10)
   --health-interval <sec>    Health check retry interval (default: 3)
+  --workdir <path>           Working directory where compose files live
+  --skip-healthcheck         Skip post-deploy health verification
   --build                    Build images before startup
   -h, --help                 Show this help
 EOF
@@ -69,6 +73,14 @@ while [[ $# -gt 0 ]]; do
       HEALTH_INTERVAL="${2:-}"
       shift 2
       ;;
+    --workdir)
+      WORKDIR="${2:-}"
+      shift 2
+      ;;
+    --skip-healthcheck)
+      SKIP_HEALTHCHECK=true
+      shift
+      ;;
     --build)
       BUILD_FLAG=true
       shift
@@ -90,6 +102,10 @@ require_command bash
 
 cd "$ROOT_DIR"
 
+if [[ -n "$WORKDIR" ]]; then
+  cd "$WORKDIR"
+fi
+
 if [[ ! -f "$COMPOSE_FILE" ]]; then
   log "ERROR: compose file not found: $COMPOSE_FILE"
   exit 2
@@ -110,6 +126,12 @@ fi
 
 log "Deploying staging stack..."
 "${compose_cmd[@]}" "${up_args[@]}"
+
+if [[ "$SKIP_HEALTHCHECK" == true ]]; then
+  log "Skipping health check by request (--skip-healthcheck)."
+  log "SUCCESS: staging deployment completed (without health verification)."
+  exit 0
+fi
 
 log "Running post-deploy health check..."
 bash "${SCRIPT_DIR}/healthcheck.sh" \
