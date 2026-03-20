@@ -2,44 +2,49 @@
 
 ## Scope
 
-This checklist is for Phase 4 staging integration validation only.
-Production real release is explicitly out of scope in this phase.
+Use this checklist for every staging validation cycle.
+It is designed as a reusable checklist, not a one-time migration note.
 
 ## GitHub-Side Acceptance
 
-- `Deploy Staging` workflow can be triggered by `workflow_dispatch`.
-- With missing required secrets:
-  - remote deploy path is explicitly skipped.
-  - workflow logs show which secret classes are missing.
-- With required secrets configured:
-  - remote deploy path executes SSH, rsync, env upload, and remote deploy script.
-- Workflow logs are clear enough to identify failure stage quickly.
-- No secrets are printed in plain text logs.
+- `Deploy Staging` can be triggered via `workflow_dispatch`.
+- Missing required secrets causes explicit remote deploy skip message.
+- With required secrets configured, remote deploy steps run end-to-end.
+- Workflow logs clearly show failure stage and context.
+- Secrets are never printed as plaintext in logs.
 
 ## Server-Side Acceptance
 
-- Staging server is reachable from GitHub Actions runner over SSH.
+- Staging server is reachable over SSH from GitHub Actions.
 - Deploy user is non-root and has minimum required permissions.
-- `STAGING_APP_DIR` exists and is writable by deploy user.
-- Docker engine and Docker Compose plugin are available to deploy user.
-- Repository content is synced to `STAGING_APP_DIR` after workflow run.
+- `STAGING_APP_DIR` is writable by deploy user.
+- Docker and Docker Compose are usable by deploy user.
+- Repository files are updated on each deployment run.
 
 ## Application-Side Acceptance
 
-- `scripts/deploy-staging.sh` completes on remote host without manual intervention.
+- `scripts/deploy-staging.sh` completes remotely without manual intervention.
 - Health endpoint returns success after deployment.
 - Container status is healthy in `docker compose ps`.
-- Service logs show a clean startup (or explain known warnings).
+- Startup logs show no blocking runtime errors.
 
 ## Regression Checks
 
-- `ci.yml` still validates shell script syntax and compose configuration.
-- Local staging demo path in workflow remains runnable.
-- `scripts/deploy-staging.sh` parameter compatibility is preserved.
-- No production workflow behavior was expanded to real deployment.
+- CI still validates shell syntax and compose config.
+- Local staging demo path is still runnable.
+- Staging deploy script parameter compatibility is preserved.
+- Production workflow remains placeholder-only.
+
+## Acceptance Pass Criteria
+
+All items below must be true to mark a staging cycle as passed:
+- GitHub-side acceptance checks pass.
+- Server-side acceptance checks pass.
+- Application-side acceptance checks pass.
+- No unresolved blocker in regression checks.
 
 ## Known Non-Goals In This Phase
 
 - No real production deployment integration.
-- No production secret wiring for actual release execution.
-- No full automatic rollback orchestration beyond current safe baseline.
+- No production secret wiring for real release execution.
+- No full production release hardening in this phase.

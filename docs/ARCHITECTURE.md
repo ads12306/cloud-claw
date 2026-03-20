@@ -4,6 +4,19 @@
 
 As of 2026-03-20, `D:\Projects\cloud-claw` had no existing source files. This phase establishes a safe baseline for incremental DevOps evolution without introducing production risk.
 
+## Current Stage Architecture Summary
+
+- Codex responsibility:
+  - evolve repository structure, scripts, and workflows through PR-based increments.
+  - keep staging and production boundaries explicit.
+- GitHub Actions responsibility:
+  - run CI checks on pull requests.
+  - execute staging deployment workflow with secrets-gated remote path.
+  - keep production workflow as controlled placeholder until next phase.
+- Environment status:
+  - staging is real-integrated through controlled SSH + script execution.
+  - production remains approval-oriented placeholder and is not real-release-connected.
+
 ## Top-Level Structure
 
 - `app/`: backend runtime code and Docker build context.

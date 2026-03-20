@@ -2,20 +2,20 @@
 
 ## Scope
 
-This runbook defines Phase 4 staging deployment operations and CI workflow boundaries.
+This runbook defines staging operational usage after Phase 4 validation and keeps production in controlled placeholder mode.
 It does not authorize direct manual production server changes.
 
 ## CI Workflow Triggers
 
 - `ci.yml`
   - Trigger: `pull_request`
-  - Purpose: validate shell syntax and docker compose config only.
+  - Purpose: validate shell syntax and docker compose config.
 - `deploy-staging.yml`
   - Trigger: `push` to `main`/`master`, `workflow_dispatch`
-  - Purpose: run local demo checks and execute real staging remote deploy when required secrets are present.
+  - Purpose: local demo checks + real staging remote deploy when required secrets are present.
 - `deploy-prod.yml`
   - Trigger: `workflow_dispatch` only
-  - Purpose: controlled production entrypoint with environment approval structure.
+  - Purpose: controlled production entrypoint placeholder.
 
 ## Staging Real Integration Prerequisites
 
@@ -36,31 +36,49 @@ See `docs/SECRETS_REQUIRED.md` for details.
 ## Staging Server Requirements
 
 - Linux server with Docker engine and Docker Compose plugin installed.
-- A dedicated deploy user (non-root) with minimum permissions:
-  - SSH login permission
-  - write permission to `STAGING_APP_DIR`
-  - permission to run docker/compose commands
-- Network access allowing GitHub Actions runner to reach server SSH endpoint.
-- Optional: container registry auth pre-configured on staging host for private images.
+- Dedicated non-root deploy user.
+- Deploy user can SSH and has read/write permission to `STAGING_APP_DIR`.
+- Deploy user can run Docker/Compose commands.
+- Network allows GitHub Actions runner SSH access.
 
-## Deploy User Minimum Permissions Recommendation
+## Staging Daily Usage (Post-Acceptance)
 
-- Use a dedicated account (for example `deploy`) instead of root.
-- Restrict writable paths to deployment directory only.
-- Restrict SSH key scope to deployment use.
-- Avoid shell profiles that require interactive prompts for non-interactive CI sessions.
+- Use `workflow_dispatch` for controlled manual staging release.
+- Use push-trigger deployment for continuous integration on main branch merges.
+- Keep `.env` values in secrets only; do not commit runtime env files.
+- Review workflow logs after every staging deployment.
+
+## Standard Repeat Deployment Procedure
+
+1. Confirm service-impacting changes are merged.
+2. Trigger `Deploy Staging` workflow.
+3. Confirm `Evaluate Secrets Readiness` is `ready=true`.
+4. Confirm remote steps completed:
+   - `Prepare SSH`
+   - `Sync Repository To Staging Host`
+   - `Upload Environment File To Staging Host`
+   - `Execute Remote Staging Deploy`
+5. Validate staging health endpoint.
+6. Validate core application smoke paths.
+
+## Where To Look First On Failure
+
+1. GitHub Actions job/step where failure occurred.
+2. `Execute Remote Staging Deploy` output for script context.
+3. Server-side `docker compose ps` and container logs.
+4. Staging `.env` integrity and healthcheck URL.
+5. SSH connectivity and deploy user permission scope.
 
 ## First-Time Staging Integration Steps
 
-1. Create deploy user on staging server and grant minimal required permissions.
-2. Prepare `STAGING_APP_DIR` and ensure deploy user can read/write it.
-3. Install Docker + Compose plugin on staging server.
-4. Configure GitHub repository secrets listed above.
-5. Configure GitHub `staging` environment protection rules if needed.
-6. Trigger `Deploy Staging` via `workflow_dispatch`.
-7. Verify deployment and health endpoint response on staging.
+1. Create deploy user and grant minimum required permissions.
+2. Prepare `STAGING_APP_DIR` with correct owner/group.
+3. Install Docker + Compose plugin.
+4. Configure required GitHub Secrets.
+5. Trigger `Deploy Staging` via `workflow_dispatch`.
+6. Verify deployment and health endpoint response.
 
-## Staging Deployment
+## Staging Deployment Script Usage
 
 Command:
 
@@ -84,48 +102,13 @@ bash scripts/deploy-staging.sh \
 Behavior:
 - Uses Docker Compose to start staging stack.
 - Runs health check after deployment.
-- Fails fast with non-zero exit code on errors.
-- In workflow mode, remote deployment runs only when required staging secrets exist.
-
-## Production Deployment Entrypoint
-
-Safety-first plan mode (default):
-
-```bash
-bash scripts/deploy-prod.sh --plan
-```
-
-Controlled apply mode (for approved CI gates only):
-
-```bash
-bash scripts/deploy-prod.sh \
-  --apply \
-  --prod-image your-registry/cloud-claw:release-tag \
-  --env-file .env \
-  --compose-file docker-compose.prod.yml
-```
-
-Notes:
-- This is a controlled entrypoint, not a direct production SSH script.
-- No root assumptions and no hardcoded host credentials.
-- In GitHub Actions, production apply/rollback stays placeholder-only until required secrets and environment protections are configured.
+- Prints diagnostics (`compose ps` and logs tail) on healthcheck failure.
+- Fails fast with non-zero exit code.
 
 ## Healthcheck Usage
 
-Basic:
-
 ```bash
 bash scripts/healthcheck.sh --url http://127.0.0.1:3000/healthz
-```
-
-With retries:
-
-```bash
-bash scripts/healthcheck.sh \
-  --url http://127.0.0.1:3000/healthz \
-  --retries 15 \
-  --interval 2 \
-  --timeout 5
 ```
 
 Exit codes:
@@ -134,118 +117,62 @@ Exit codes:
 - `2`: invalid arguments
 - `127`: missing required command
 
-## Rollback Current Capability Boundary
+## Staging Validation Checklist (Reusable)
 
-Plan or apply rollback with explicit image:
+### Expected Signals When Secrets Are Missing
 
-```bash
-bash scripts/rollback.sh --target-image your-registry/cloud-claw:previous-tag
-```
+- `staging-remote-deploy` shows missing secret classes.
+- Workflow outputs explicit skip message.
+- No remote deployment steps are executed.
 
-Apply rollback:
+### Expected Signals When Secrets Are Present
 
-```bash
-bash scripts/rollback.sh --target-image your-registry/cloud-claw:previous-tag --apply
-```
+- `Evaluate Secrets Readiness` outputs `ready=true`.
+- Remote SSH/rsync/env upload/deploy steps execute.
+- Final status confirms remote deployment path executed.
 
-Rollback via metadata file:
+### GitHub Actions Steps To Verify
 
-```bash
-bash scripts/rollback.sh --record-file infra/releases/latest.env --apply
-```
-
-Metadata format example:
-
-```bash
-PREVIOUS_PROD_IMAGE=your-registry/cloud-claw:previous-tag
-```
-
-Current boundary:
-- Full automatic rollback is not complete in Phase 4.
-- CI/CD must persist release history metadata for reliable one-click rollback.
-
-## Known Limitations
-
-- `deploy-prod.sh` is intentionally guarded and not a full production release pipeline.
-- `rollback.sh` depends on explicit target image or external release metadata.
-- Current app service is a minimal runtime skeleton, not final business integration.
-- `deploy-staging.yml` remote deployment is skipped when required secrets are missing.
-- `deploy-prod.yml` requires GitHub `production` environment reviewer rules to enforce real human approval.
-- Required secrets are documented in `docs/SECRETS_REQUIRED.md`.
-
-## Troubleshooting (Staging)
-
-- Symptom: remote deploy step is skipped
-  - Check required staging secrets are configured and non-empty.
-- Symptom: SSH connection fails
-  - Check `STAGING_HOST`, `STAGING_SSH_USER`, key format, and optional `STAGING_SSH_PORT`.
-  - Check server firewall and inbound SSH policy.
-- Symptom: docker command denied on server
-  - Ensure deploy user has permissions to run docker/compose.
-- Symptom: healthcheck fails after deployment
-  - Check app logs on staging server.
-  - Verify `STAGING_HEALTHCHECK_URL` and service port mapping.
-  - Validate remote `.env` content from `STAGING_ENV_FILE`.
-
-## How To Verify Staging Is Really Deployed
-
-1. In GitHub Actions, confirm `staging-remote-deploy` job ran (not skipped) and completed.
-2. Confirm remote deploy step executed `scripts/deploy-staging.sh` through SSH.
-3. Validate staging endpoint returns healthy response.
-4. Optionally SSH to staging server and run:
-   - `docker compose -f <compose-file> ps` in `STAGING_APP_DIR`
-   - confirm containers were recreated/updated for the current run.
-
-## Staging 联调清单
-
-### Secrets 未配置时预期现象
-
-- `staging-remote-deploy` job 中会显示缺失 secret 名称。
-- workflow 会输出 `SKIPPED: staging remote deploy not executed.`。
-- 不会出现“远程已发布成功”的误导性结论。
-
-### Secrets 已配置时预期现象
-
-- `Evaluate Secrets Readiness` 输出 `ready=true`。
-- 后续步骤会执行：
-  - `Prepare SSH`
-  - `Sync Repository To Staging Host`
-  - `Upload Environment File To Staging Host`
-  - `Execute Remote Staging Deploy`
-- 最终状态应显示远程部署路径已执行。
-
-### GitHub Actions 日志关键步骤
-
-- `staging-local-demo` 中：
+- `staging-local-demo`
   - `Validate Script Syntax`
   - `Validate Staging Compose`
   - `Local Staging Deploy Demo`
-- `staging-remote-deploy` 中：
+- `staging-remote-deploy`
   - `Evaluate Secrets Readiness`
   - `Prepare SSH`
   - `Sync Repository To Staging Host`
   - `Execute Remote Staging Deploy`
 
-### 服务器端验证部署是否真正发生
+### Server-Side Verification
 
-1. 登录 staging 服务器后进入 `STAGING_APP_DIR`。
-2. 查看文件更新时间，确认本次 rsync 已同步。
-3. 运行 `docker compose -f <compose-file> ps` 确认容器状态。
-4. 查看最近日志：`docker compose -f <compose-file> logs --tail 100`。
-5. 从服务器本地或外部访问 healthcheck URL，确认返回 healthy。
+1. Enter `STAGING_APP_DIR` and check updated files.
+2. Run `docker compose -f <compose-file> ps`.
+3. Check recent logs: `docker compose -f <compose-file> logs --tail 100`.
+4. Validate healthcheck endpoint response.
 
-### healthcheck 失败排查顺序
+### Troubleshooting Order: Healthcheck Failure
 
-1. 先确认容器是否在运行：`docker compose ps`。
-2. 检查应用日志是否有启动失败或端口冲突。
-3. 核对 `.env` 是否完整、关键变量是否正确。
-4. 核对 `STAGING_HEALTHCHECK_URL` 路径和端口映射。
-5. 若依赖外部服务，确认依赖连通性与初始化状态。
+1. Confirm containers are running.
+2. Check app startup logs.
+3. Validate `.env` values.
+4. Validate health URL and port mapping.
+5. Verify dependency readiness.
 
-### rsync / SSH 失败排查顺序
+### Troubleshooting Order: rsync / SSH Failure
 
-1. 检查 `STAGING_HOST`、`STAGING_SSH_USER`、`STAGING_SSH_PORT`。
-2. 检查 `SSH_PRIVATE_KEY` 格式、权限、是否对应 authorized_keys。
-3. 检查服务器防火墙、安全组、SSH 守护进程状态。
-4. 检查 deploy 用户对 `STAGING_APP_DIR` 的读写权限。
-5. 检查 known_hosts 与主机指纹变更情况（StrictHostKeyChecking）。
+1. Validate host/user/port values.
+2. Validate key format and authorized key mapping.
+3. Validate network/firewall/SSH daemon.
+4. Validate `STAGING_APP_DIR` permissions.
+5. Validate host key and `known_hosts` consistency.
+
+## Production Entrypoint Status
+
+- `deploy-prod.yml` and `scripts/deploy-prod.sh` remain controlled placeholders.
+- Real production deployment is not enabled in current phase.
+
+## Known Limitations
+
+- Current app service is still a minimal runtime skeleton.
+- Rollback remains baseline and depends on release metadata.
+- Full production release hardening is intentionally deferred.
