@@ -63,4 +63,5 @@ The current `app/` service is still a minimal runtime skeleton for workflow vali
 - Runbook reference: `docs/RUNBOOK.md`.
 - Staging acceptance checklist: `docs/STAGING_ACCEPTANCE_CHECKLIST.md`.
 - Production release checklist: `docs/PRODUCTION_RELEASE_CHECKLIST.md`.
+- Production dry-run guide: `docs/PRODUCTION_DRY_RUN.md`.
 - Secrets reference: `docs/SECRETS_REQUIRED.md`.

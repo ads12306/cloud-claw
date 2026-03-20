@@ -182,6 +182,37 @@ Exit codes:
    - `scripts/rollback.sh --apply` for rollback
 8. Verify health and service behavior.
 
+## First Production Release (Recommended Flow)
+
+1. Run `operation=plan` first and review output.
+2. Manually confirm release owner, rollback owner, and release window.
+3. Verify target image and rollback image availability.
+4. Trigger `operation=apply` with explicit `target_image`.
+5. Complete required reviewer approval at production environment gate.
+6. Perform post-release verification and record release metadata.
+
+## Repeat Production Release (Non-First Time)
+
+1. Start with `operation=plan` for the new image.
+2. Confirm no active incident and baseline health is normal.
+3. Trigger `operation=apply` and complete gate approval.
+4. Validate health + smoke checks.
+5. Update release record for rollback traceability.
+
+## Release Failure Handling Order
+
+1. Identify failing workflow step in GitHub Actions.
+2. Check healthcheck result and app logs on production host.
+3. Determine if issue is release-related or environment-related.
+4. If release-related and impact is material, trigger rollback.
+5. Verify recovery and open follow-up remediation tasks.
+
+## Do Not Skip Plan Reminder
+
+- `operation=plan` is mandatory preflight discipline before apply.
+- Skipping plan increases release risk and reduces rollback readiness.
+- Exceptions should be treated as incident-level deviation and documented.
+
 ## Production Pre-Release Checklist
 
 - Required reviewers are configured for environment `production`.

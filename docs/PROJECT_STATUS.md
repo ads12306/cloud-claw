@@ -36,6 +36,17 @@
 - No hardcoded infrastructure credentials in repository.
 - No direct production server operation path in current phase.
 
+## Current System Level
+
+- Level: **Production Ready (Gated)**.
+- Meaning:
+  - staging is real-deploy integrated and validated.
+  - production supports manual gated release flow.
+  - release discipline requires plan/approval/secrets validation before apply.
+- Not yet at:
+  - automated progressive delivery maturity.
+  - full autonomous release management.
+
 ## Preconditions Before Automated Production Release Management
 
 - Production environment protection rules with required reviewers remain enforced.
@@ -43,3 +54,12 @@
 - Least-privileged deploy user and host hardening are periodically reviewed.
 - Release metadata persistence is reliable for rollback traceability.
 - Incident response and rollback drills are regularly exercised.
+
+## Final Checks Before First Real Production Apply
+
+- Run `operation=plan` and review output with release owner.
+- Confirm required reviewer availability during release window.
+- Confirm target image and rollback image are both verified.
+- Confirm production secrets are present and recently validated.
+- Confirm monitoring, alerting, and on-call response are ready.
+- Confirm rollback decision threshold is agreed before apply.
